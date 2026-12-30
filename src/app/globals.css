@@ -1,0 +1,312 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-geist-mono);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  /* Warm Stone × Indigo — modern minimalist */
+  --background: oklch(0.985 0.002 80);   /* near-white warm, very clean */
+  --foreground: oklch(0.145 0.012 50);   /* warm near-black #1c1917 */
+
+  --card: oklch(1 0 0);                  /* pure white cards */
+  --card-foreground: oklch(0.145 0.012 50);
+
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0.012 50);
+
+  --primary: oklch(0.49 0.195 264);      /* indigo-500 */
+  --primary-foreground: oklch(1 0 0);
+
+  --secondary: oklch(0.950 0.014 75);    /* warm stone */
+  --secondary-foreground: oklch(0.27 0.012 55);
+
+  --muted: oklch(0.950 0.014 75);        /* warm stone */
+  --muted-foreground: oklch(0.50 0.014 60);
+
+  --accent: oklch(0.945 0.040 285);      /* clear violet tint #ede9fe */
+  --accent-foreground: oklch(0.34 0.20 270);
+
+  --destructive: oklch(0.56 0.22 27);
+
+  --border: oklch(0.895 0.016 75);       /* warm stone border #e8e3d8 */
+  --input: oklch(0.895 0.016 75);
+  --ring: oklch(0.49 0.195 264);
+
+  --radius: 0.5rem;
+
+  --chart-1: oklch(0.49 0.195 264);
+  --chart-2: oklch(0.62 0.18 220);
+  --chart-3: oklch(0.55 0.21 290);
+  --chart-4: oklch(0.67 0.14 180);
+  --chart-5: oklch(0.62 0.20 30);
+
+  /* Sidebar — near white, minimal contrast */
+  --sidebar: oklch(0.992 0.001 80);      /* almost pure white */
+  --sidebar-foreground: oklch(0.145 0.012 50);
+  --sidebar-primary: oklch(0.49 0.195 264);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.945 0.040 285);
+  --sidebar-accent-foreground: oklch(0.34 0.20 270);
+  --sidebar-border: oklch(0.92 0.005 80);   /* very subtle */
+  --sidebar-ring: oklch(0.49 0.195 264);
+  /* ── App shell & Kanban tokens (MOB-01) ─────────────────────────────
+     The shell, sidebar, bottom nav and the Kanban card/column read these
+     instead of hard-coded hex values, so `.dark` can restyle them. Light
+     values are the exact ones of the current desktop card (mockup v6). */
+  --shell-bg: #f7f5f1;
+  --shell-topbar: #f8f7f5;
+  --shell-sidebar: #fafafa;
+  --shell-line: rgba(0, 0, 0, 0.07);
+  --shell-line-strong: rgba(0, 0, 0, 0.10);
+  --shell-hover: rgba(0, 0, 0, 0.04);
+  --shell-pressed: rgba(0, 0, 0, 0.06);
+  --shell-nav: rgba(255, 255, 255, 0.95);
+  --ink: #18181b;
+  --ink-soft: #52525b;
+  --ink-muted: #71717a;
+  --ink-faint: #a1a1aa;
+  --ink-ghost: #d4d4d8;
+  --brand: #6366f1;
+  --brand-hover: #5254cc;
+  --brand-tint: rgba(99, 102, 241, 0.08);
+  --brand-tint-strong: rgba(99, 102, 241, 0.10);
+  --brand-count: rgba(99, 102, 241, 0.60);
+  --brand-drop: rgba(99, 102, 241, 0.04);
+  --brand-shadow: 0 1px 2px rgba(99, 102, 241, 0.30), 0 4px 12px rgba(99, 102, 241, 0.20);
+  --brand-fab-shadow: 0 6px 16px rgba(99, 102, 241, 0.40);
+  --chip-bg: rgba(0, 0, 0, 0.05);
+  --chip-solid: #f4f4f5;
+  --card-bg: #ffffff;
+  --card-border: rgba(0, 0, 0, 0.055);
+  --card-border-hover: rgba(0, 0, 0, 0.09);
+  --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.06), 0 1px 2px rgba(0, 0, 0, 0.04);
+  --card-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
+  --card-shadow-drag: 0 8px 24px rgba(0, 0, 0, 0.10), 0 2px 6px rgba(0, 0, 0, 0.05);
+  --card-check: rgba(0, 0, 0, 0.18);
+  --band-bg: #efece6;
+  --band-ink: #8a847a;
+  --danger: #dc2626;
+  --danger-tint: rgba(239, 68, 68, 0.10);
+  --danger-bg: #fff5f5;
+  --danger-border: #fecdd3;
+  --overdue-strip-bg: #fef2f2;
+  --overdue-strip-border: #fecaca;
+  --warning: #f59e0b;
+  --flag-high: #ef4444;
+  --flag-medium: #f59e0b;
+  --flag-low: #22c55e;
+  --sheet-grab: #d4d4d8;
+  --day-chip-active-bg: #18181b;
+  --day-chip-active-ink: #ffffff;
+  /* Phase 2 — follow-up card (variant A), counters, day star */
+  --followup-bg: rgba(255, 255, 255, 0.55);
+  --followup-border: rgba(0, 0, 0, 0.05);
+  --followup-ink: #52525b;
+  --followup-accent: #f59e0b;
+  --worked: #16a34a;
+  --worked-tint: #dcfce7;
+  --postponed: #d97706;
+  --postponed-tint: #fef3c7;
+  /* Today's commitment (TSK-12): indigo, like the Today column, so it never
+     reads as the amber medium-priority flag next to it. */
+  --star: #6366f1;
+  --star-border: #a5b4fc;
+}
+
+.dark {
+  --background: oklch(0.085 0 0);
+  --foreground: oklch(0.96 0 0);
+
+  --card: oklch(0.12 0 0);
+  --card-foreground: oklch(0.96 0 0);
+
+  --popover: oklch(0.12 0 0);
+  --popover-foreground: oklch(0.96 0 0);
+
+  --primary: oklch(0.68 0.17 264);
+  --primary-foreground: oklch(0.09 0.04 264);
+
+  --secondary: oklch(0.18 0 0);
+  --secondary-foreground: oklch(0.96 0 0);
+
+  --muted: oklch(0.17 0 0);
+  --muted-foreground: oklch(0.60 0 0);
+
+  --accent: oklch(0.20 0.04 264);
+  --accent-foreground: oklch(0.75 0.15 264);
+
+  --destructive: oklch(0.65 0.20 22);
+
+  --border: oklch(0.20 0 0);
+  --input: oklch(0.20 0 0);
+  --ring: oklch(0.68 0.17 264);
+
+  --chart-1: oklch(0.68 0.17 264);
+  --chart-2: oklch(0.72 0.15 220);
+  --chart-3: oklch(0.65 0.18 290);
+  --chart-4: oklch(0.70 0.13 180);
+  --chart-5: oklch(0.70 0.18 30);
+
+  /* Sidebar — deeper than content */
+  --sidebar: oklch(0.065 0 0);
+  --sidebar-foreground: oklch(0.96 0 0);
+  --sidebar-primary: oklch(0.68 0.17 264);
+  --sidebar-primary-foreground: oklch(0.09 0.04 264);
+  --sidebar-accent: oklch(0.20 0.04 264);
+  --sidebar-accent-foreground: oklch(0.75 0.15 264);
+  --sidebar-border: oklch(0.16 0 0);
+  --sidebar-ring: oklch(0.68 0.17 264);
+  --shell-bg: oklch(0.085 0 0);
+  --shell-topbar: oklch(0.10 0 0);
+  --shell-sidebar: oklch(0.065 0 0);
+  --shell-line: rgba(255, 255, 255, 0.08);
+  --shell-line-strong: rgba(255, 255, 255, 0.12);
+  --shell-hover: rgba(255, 255, 255, 0.05);
+  --shell-pressed: rgba(255, 255, 255, 0.08);
+  --shell-nav: rgba(18, 18, 18, 0.95);
+  --ink: #f4f4f5;
+  --ink-soft: #d4d4d8;
+  --ink-muted: #a1a1aa;
+  --ink-faint: #71717a;
+  --ink-ghost: #52525b;
+  --brand: #818cf8;
+  --brand-hover: #a5b4fc;
+  --brand-tint: rgba(129, 140, 248, 0.14);
+  --brand-tint-strong: rgba(129, 140, 248, 0.18);
+  --brand-count: rgba(165, 180, 252, 0.80);
+  --brand-drop: rgba(129, 140, 248, 0.08);
+  --brand-shadow: 0 1px 2px rgba(0, 0, 0, 0.40), 0 4px 12px rgba(0, 0, 0, 0.30);
+  --brand-fab-shadow: 0 6px 16px rgba(0, 0, 0, 0.50);
+  --chip-bg: rgba(255, 255, 255, 0.07);
+  --chip-solid: #27272a;
+  --card-bg: oklch(0.16 0 0);
+  --card-border: rgba(255, 255, 255, 0.07);
+  --card-border-hover: rgba(255, 255, 255, 0.12);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.40);
+  --card-shadow-hover: 0 4px 12px rgba(0, 0, 0, 0.50);
+  --card-shadow-drag: 0 8px 24px rgba(0, 0, 0, 0.60);
+  --card-check: rgba(255, 255, 255, 0.28);
+  --band-bg: oklch(0.13 0.005 80);
+  --band-ink: #a8a29e;
+  --danger: #f87171;
+  --danger-tint: rgba(248, 113, 113, 0.14);
+  --danger-bg: rgba(127, 29, 29, 0.25);
+  --danger-border: rgba(248, 113, 113, 0.35);
+  --overdue-strip-bg: rgba(127, 29, 29, 0.25);
+  --overdue-strip-border: rgba(248, 113, 113, 0.35);
+  --warning: #fbbf24;
+  --flag-high: #f87171;
+  --flag-medium: #fbbf24;
+  --flag-low: #4ade80;
+  --sheet-grab: #52525b;
+  --day-chip-active-bg: #f4f4f5;
+  --day-chip-active-ink: #18181b;
+  --followup-bg: rgba(255, 255, 255, 0.03);
+  --followup-border: rgba(255, 255, 255, 0.06);
+  --followup-ink: #a1a1aa;
+  --followup-accent: #fbbf24;
+  --worked: #4ade80;
+  --worked-tint: rgba(74, 222, 128, 0.12);
+  --postponed: #fbbf24;
+  --postponed-tint: rgba(251, 191, 36, 0.12);
+  --star: #818cf8;
+  --star-border: rgba(129, 140, 248, 0.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html, body {
+    @apply bg-background text-foreground font-sans;
+    font-family: var(--font-sans), 'Instrument Sans', system-ui, sans-serif;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    font-optical-sizing: auto;
+  }
+  *, *::before, *::after {
+    font-family: inherit;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    letter-spacing: -0.02em;
+  }
+}
+
+/* Undo toast countdown animation */
+@keyframes shrink-x {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* TipTap editor — restore list styles reset by Tailwind preflight */
+.ProseMirror ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin-top: 0.375rem;
+  margin-bottom: 0.375rem;
+}
+.ProseMirror ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin-top: 0.375rem;
+  margin-bottom: 0.375rem;
+}
+.ProseMirror li {
+  margin-top: 0.125rem;
+  margin-bottom: 0.125rem;
+}
+.ProseMirror li p {
+  margin: 0;
+}
+.ProseMirror strong {
+  font-weight: 600;
+}
+.ProseMirror p {
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
+}

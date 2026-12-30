@@ -1,0 +1,79 @@
+# ──────────────────────────────────────────────────────────────
+#  Kogno — production stack (single host, behind a reverse proxy).
+#  Database: the `db` service below (Postgres 17 + pgvector). DATABASE_URL in
+#  .env points at it over the compose network.
+#  Usage: docker compose -f docker-compose.prod.yml up -d --build
+#  (see docs/self-hosting.md).
+# ──────────────────────────────────────────────────────────────
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: kogno-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kogno
+      POSTGRES_DB: kogno
+      POSTGRES_PASSWORD: ${KOGNO_DB_PASSWORD:?set KOGNO_DB_PASSWORD in .env}
+    volumes:
+      - kogno-pgdata:/var/lib/postgresql/data
+    # No published port: only the app, mcp and migrate containers reach it,
+    # over the compose network. backup-vps.sh dumps it automatically.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kogno -d kogno"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      target: migrator
+    container_name: kogno-migrate
+    env_file: .env
+    environment:
+      # Direct (never pooled) connection to the `db` service. Prisma takes a
+      # session-level advisory lock; through a pooler like PgBouncer the server
+      # connection outlives the container, the lock lingers and the next deploy
+      # times out acquiring it (this took the site down twice on the old host).
+      DATABASE_URL: ${MIGRATE_DATABASE_URL:?set MIGRATE_DATABASE_URL to a direct connection to the db service}
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_GOOGLE_APP_ID: ${NEXT_PUBLIC_GOOGLE_APP_ID:-}
+        NEXT_PUBLIC_GOOGLE_API_KEY: ${NEXT_PUBLIC_GOOGLE_API_KEY:-}
+    container_name: kogno-app
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    env_file: .env
+    ports:
+      # Loopback only — nginx runs on this host and reverse-proxies to it.
+      - "127.0.0.1:3100:3000"
+
+  mcp:
+    # Remote MCP server for claude.ai / the Claude mobile apps (mcp-server/src/http.ts).
+    # No WORKSPACE_ID here on purpose: each request is scoped by its OAuth token.
+    build: ./mcp-server
+    container_name: kogno-mcp
+    restart: unless-stopped
+    env_file: .env
+    depends_on:
+      - app
+    environment:
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-https://kogno.app}
+      PORT: "3200"
+      # Write tools run in the app (AUD-22): reached over the compose network,
+      # authenticated with INTERNAL_API_TOKEN (set in .env, read by app and mcp).
+      INTERNAL_API_URL: http://app:3000
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?set INTERNAL_API_TOKEN in .env (openssl rand -hex 32)}
+    ports:
+      # Loopback only — nginx routes /mcp and the OAuth endpoints here.
+      - "127.0.0.1:3200:3200"
+
+volumes:
+  kogno-pgdata:

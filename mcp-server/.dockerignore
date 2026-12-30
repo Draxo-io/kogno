@@ -1,0 +1,5 @@
+# The local .env carries WORKSPACE_ID for the stdio server; it must never end
+# up in the remote image, where the workspace comes from the OAuth token.
+.env
+node_modules
+dist

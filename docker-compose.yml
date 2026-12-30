@@ -1,0 +1,99 @@
+# ──────────────────────────────────────────────────────────────
+#  Kogno — local/self-hosted stack.
+#    cp .env.example .env     # then set AUTH_SECRET and INTERNAL_API_TOKEN
+#    docker compose up -d     # app on http://localhost:3000
+#    docker compose logs -f app
+#  The first boot runs Prisma migrations automatically (migrate
+#  service). The app waits for the db to be healthy before starting.
+#  Demo data: docker compose run --rm migrate npx prisma db seed
+#  (with SEED_EMAIL set in .env).
+# ──────────────────────────────────────────────────────────────
+
+x-env: &env
+  # Every service reads .env; the values below win over it.
+  env_file:
+    - path: .env
+      required: false
+
+services:
+  db:
+    # pgvector/pgvector bundles Postgres with the pgvector extension,
+    # which Kogno needs for semantic search over notes.
+    image: pgvector/pgvector:pg17
+    container_name: kogno-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kogno
+      POSTGRES_USER: kogno
+      POSTGRES_PASSWORD: ${KOGNO_DB_PASSWORD:-kogno}
+    volumes:
+      - kogno-db-data:/var/lib/postgresql/data
+    ports:
+      # For psql / Prisma Studio on this machine only.
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kogno -d kogno"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    # One-shot: applies Prisma migrations and exits 0. The app service
+    # depends on this completing successfully before starting.
+    <<: *env
+    build:
+      context: .
+      target: migrator
+    container_name: kogno-migrate
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://kogno:${KOGNO_DB_PASSWORD:-kogno}@db:5432/kogno
+    restart: "no"
+
+  app:
+    <<: *env
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_GOOGLE_APP_ID: ${NEXT_PUBLIC_GOOGLE_APP_ID:-}
+        NEXT_PUBLIC_GOOGLE_API_KEY: ${NEXT_PUBLIC_GOOGLE_API_KEY:-}
+    container_name: kogno-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql://kogno:${KOGNO_DB_PASSWORD:-kogno}@db:5432/kogno
+      AUTH_URL: ${AUTH_URL:-http://localhost:3000}
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env (openssl rand -base64 32)}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?set INTERNAL_API_TOKEN in .env (openssl rand -hex 32)}
+    ports:
+      - "3000:3000"
+
+  mcp:
+    # Remote MCP server (mcp-server/src/http.ts) for Claude: claude.ai and the
+    # Claude apps need it on a public https URL (MCP_PUBLIC_URL, behind your
+    # reverse proxy at /mcp and the OAuth paths); http://localhost works for
+    # local MCP clients. Each request is scoped by its OAuth token.
+    <<: *env
+    build: ./mcp-server
+    container_name: kogno-mcp
+    restart: unless-stopped
+    depends_on:
+      - app
+    environment:
+      DATABASE_URL: postgresql://kogno:${KOGNO_DB_PASSWORD:-kogno}@db:5432/kogno
+      MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-http://localhost:3200}
+      PORT: "3200"
+      INTERNAL_API_URL: http://app:3000
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:?set INTERNAL_API_TOKEN in .env (openssl rand -hex 32)}
+    ports:
+      - "3200:3200"
+
+volumes:
+  kogno-db-data:
+    name: kogno-db-data

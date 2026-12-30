@@ -1,0 +1,1272 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================
+// AUTH MODELS
+// ============================================
+// Created by Auth.js; since v2 they are Better Auth's user/account/session/
+// verification tables. src/lib/auth.ts maps Better Auth's field names onto
+// these columns (no data copy) and tests/auth-schema.test.ts checks the fit.
+// The extra columns come from 20261006000001_better_auth.
+
+model User {
+  id              String    @id @default(cuid())
+  name            String?
+  email           String    @unique
+  emailVerified   DateTime? // Auth.js legacy timestamp, kept for history
+  isEmailVerified Boolean   @default(false) // Better Auth `emailVerified`
+  image           String?
+  accounts        Account[]
+  sessions        Session[]
+  workspace       Workspace?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model Account {
+  id                    String    @unique @default(cuid()) // Better Auth `id`
+  userId                String
+  type                  String    @default("oidc") // Auth.js only
+  provider              String    // Better Auth `providerId`
+  providerAccountId     String    // Better Auth `accountId`
+  refresh_token         String?   // Better Auth `refreshToken`
+  access_token          String?   // Better Auth `accessToken`
+  expires_at            Int?      // Auth.js legacy (epoch seconds), superseded by accessTokenExpiresAt
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  token_type            String?
+  scope                 String?   // comma- or space-separated (Auth.js wrote spaces)
+  id_token              String?   // Better Auth `idToken`
+  session_state         String?
+  password              String?   // Better Auth credential accounts (not enabled)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid()) // Better Auth `id`
+  sessionToken String   @unique // Better Auth `token`
+  userId       String
+  expires      DateTime // Better Auth `expiresAt`
+  ipAddress    String?
+  userAgent    String?
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+// Better Auth `verification` (OAuth state and PKCE verifier).
+model VerificationToken {
+  id         String   @id @default(cuid()) // Better Auth `id`
+  identifier String
+  token      String   // Better Auth `value` (JSON, too long for the old (identifier, token) key)
+  expires    DateTime // Better Auth `expiresAt`
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@index([identifier])
+}
+
+// ============================================
+// APP MODELS
+// ============================================
+
+model Workspace {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contextApiKey String?  // API key for Claude Code SessionStart hook
+  birthDate     DateTime? // SET-01 / TML-01: midnight UTC of the day, for the seven-year view
+  dictationLanguage String @default("auto") // VOZ-02: dictation language hint — "pt" | "en" | "auto"
+  deletionRequestedAt DateTime? // L13: the account is purged ACCOUNT_DELETION_GRACE_DAYS after this
+  createdAt     DateTime @default(now())
+
+  projects        Project[]
+  people          Person[]
+  tasks           Task[]
+  notes           Note[]
+  routines        Routine[]
+  journalEntries  JournalEntry[]
+  auditLogs       AuditLog[]
+  topics          Topic[]
+  noteExtracts    NoteExtract[]
+  postponements   TaskPostponement[]
+  timeEntries     TimeEntry[]
+  chatMessages    ChatMessage[]
+  apiUsageLogs    ApiUsageLog[]
+  timelineEntries TimelineEntry[]
+  milestones      Milestone[]
+  milestoneLines  MilestoneLine[]
+  mcpTokens       McpOAuthToken[]
+  meetingRecords  MeetingRecord[]
+  tracks          Track[]
+  focusBlocks     FocusBlock[]
+  seriesRules     CalendarSeriesRule[]
+  dismissals      CalendarDismissal[]
+  notificationSettings NotificationSettings?
+  pushSubscriptions PushSubscription[]
+  pushDeliveries  PushDelivery[]
+  integrationStatuses IntegrationStatus[]
+  noteAttachments NoteAttachment[]
+  projectResources ProjectResource[]
+  projectOperations ProjectOperation[]
+
+  @@index([deletionRequestedAt])
+}
+
+// ============================================
+// PROJECT
+// ============================================
+
+model Project {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  // UNI-01: stable identity ("acme/geral"). Set once at creation, unique per
+  // workspace, never changes on rename or move. Agents and files outside Kogno
+  // use the slug, never the name.
+  slug        String
+  aliases     String[]  @default([]) // Alternative names for fuzzy matching (e.g. "Acme Lda", "website relaunch"); a rename keeps the old name here
+  // UNI-03: email domains of the project's organisations ("acme.pt"), lower case, no "@".
+  emailDomains String[] @default([])
+  description String?
+  parentId    String?
+  parent      Project?  @relation("SubProjects", fields: [parentId], references: [id], onDelete: SetNull)
+  children    Project[] @relation("SubProjects")
+  status      ProjectStatus @default(ACTIVE)
+  sensitivity ProjectSensitivity @default(NORMAL) // UNI-06; a NORMAL child inherits its parent's level
+  isFavorite  Boolean   @default(false)
+  // FOC-03: effort target ("how much") and an optional weekly slot ("when").
+  // The target covers the project's sub-projects' tasks too; each block counts
+  // only for its own project (no focus inside a focus).
+  focusMinutes  Int?     // minutes per focusUnit; null = no target
+  focusUnit     String?  // DAY | WEEK | MONTH | BIMESTER | QUARTER | SEMESTER | YEAR
+  reviewEvery   String?  // same units; null = no review blocks
+  focusMode     String?  // FOC-05: RESERVED (time set aside, no debt) | HOURS (hours to meet, a bank per period); null = HOURS
+  slotWeekdays  Int[]    @default([]) // 0 = Sun … 6 = Sat
+  slotStartTime String?  // "HH:MM"
+  slotMinutes   Int?     // length of each slot
+  folderUrl   String?   // legacy single folder (PRJ-02): copied to ProjectResource, kept as a backup, no longer written
+  archivedAt  DateTime?
+  createdVia  CreatedVia @default(APP) // how the record was created; MCP records show a small badge
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  resources       ProjectResource[]
+  operations      ProjectOperation[]
+  tasks           TaskProject[]
+  notes           NoteProject[]
+  people          ProjectPerson[]
+  extracts        NoteExtract[]
+  routines        RoutineProject[]
+  timelineEntries TimelineEntry[]
+  milestones      Milestone[]
+  tracks          Track[]
+  focusBlocks     FocusBlock[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId])
+  @@index([workspaceId, archivedAt])
+  @@index([parentId])
+}
+
+// PRJ-02 / UNI-02: where a project's things live. Kogno is the index, the
+// owner stays elsewhere (Drive, Git, the infra…). Soft-deleted (archivedAt).
+model ProjectResource {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  type        ProjectResourceType
+  label       String?   // what the UI shows: the folder name, the repo name… (falls back to the url/value)
+  url         String?   // link to open (Drive folder, repo, service, Grist doc, group invite…)
+  value       String?   // non-link identifier: local path, Gmail label, service name
+  externalId  String?   // the provider's id (Drive folder id)
+  // UNI-09/07: Kogno itself can write in this Drive folder (drive.file): it
+  // created it, or the user picked it in the Google Picker. Only then does the
+  // app write .kogno.json there or move it to "_Archive".
+  appAccess   Boolean   @default(false)
+  position    Int       @default(0)
+  archivedAt  DateTime?
+  createdVia  CreatedVia @default(APP)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([workspaceId, projectId])
+  @@index([projectId])
+}
+
+// UNI-08: a reorganisation (rename, move to group, promote, merge, split)
+// applied to Kogno in one transaction. `plan` is what was shown and
+// confirmed (Kogno changes, filesystem steps for the local script, manual
+// items); `undo` holds what is needed to revert the Kogno side.
+model ProjectOperation {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  kind        ProjectOperationKind
+  params      Json
+  plan        Json
+  undo        Json
+  appliedAt   DateTime  @default(now())
+  undoneAt    DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([projectId])
+}
+
+enum ProjectOperationKind {
+  RENAME
+  MOVE
+  PROMOTE
+  MERGE
+  SPLIT
+}
+
+enum ProjectResourceType {
+  DRIVE_FOLDER   // Google Drive folder (the "Folders" default)
+  CLOUD_FOLDER   // OneDrive / Dropbox / other cloud folder, by link
+  GIT_REPO
+  LOCAL_FOLDER   // local folder / Claude Code working directory
+  URL            // website, domain, any link
+  INFRA_SERVICE  // a service on the VPS / home server
+  GRIST_DOC
+  GMAIL_LABEL
+  WHATSAPP_GROUP
+}
+
+// UNI-03: what a member is to the project.
+enum ProjectRole {
+  CLIENT
+  PARTNER
+  ACCOUNTANT
+  LAWYER
+  SUPPLIER
+  OTHER
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+// UNI-06: what agents, cloud models (embeddings) and shared backups may see.
+// Notes of RESTRICTED projects are never sent to OpenAI: keyword search only.
+enum ProjectSensitivity {
+  NORMAL
+  CONFIDENTIAL
+  RESTRICTED
+}
+
+// ============================================
+// PERSON (contact, NOT a system user)
+// ============================================
+
+model Person {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name            String
+  email           String?
+  phone           String?
+  company         String?
+  title           String?
+  avatarUrl       String?
+  // PPL-01: where avatarUrl came from — GOOGLE | GRAVATAR | UNAVATAR | LOGO | MANUAL.
+  // null = not looked up yet (the avatar job resolves it).
+  avatarSource    String?
+  avatarCheckedAt DateTime? // last automatic lookup; the job skips people checked recently
+  googleContactId     String?
+  importedFromGoogle  Boolean  @default(false)
+  googleSyncedAt      DateTime?
+  bio             String?
+  linkedin        String?
+  twitter         String?
+  instagram       String?
+  facebook        String?
+  emails          Json?
+  phones          Json?
+  threeLetterCode String
+  isFavorite      Boolean   @default(false)  // auto-promoted when associated with a note
+  archivedAt      DateTime?
+  createdVia  CreatedVia @default(APP) // how the record was created; MCP records show a small badge
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  notes    NotePerson[]
+  projects ProjectPerson[]
+  tasks    TaskPerson[]
+  assignedTasks Task[] @relation("TaskAssignee")
+  extracts NoteExtract[]
+
+  @@unique([workspaceId, threeLetterCode])
+  @@index([workspaceId])
+}
+
+// ============================================
+// TASK
+// ============================================
+
+model Task {
+  id          String     @id @default(cuid())
+  workspaceId String
+  workspace   Workspace  @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  title       String
+  description String?
+  status      TaskStatus @default(NOT_DONE)
+  progress    Int        @default(0)  // 0, 25, 50, 75, 100
+  priority    TaskPriority @default(NONE)
+  /// TSK-22: hidden order score (higher = first). New tasks 50; replaces priority in the project list.
+  rank        Float        @default(50)
+  source      String     @default("human") // "human" | "agent" — agent tasks hidden from default view
+  dueDate       DateTime?
+  scheduledDate DateTime?
+  completedAt   DateTime?
+  routineId   String?
+  routine     Routine?   @relation(fields: [routineId], references: [id], onDelete: SetNull)
+  noteId      String?
+  note        Note?      @relation("TaskOriginNote", fields: [noteId], references: [id], onDelete: SetNull)
+  // Follow-ups (spec 2.1b): a task someone else delivers to me. null = I do it.
+  assigneePersonId String?
+  assignee         Person?  @relation("TaskAssignee", fields: [assigneePersonId], references: [id], onDelete: SetNull)
+  nudgeCount       Int      @default(0) // times I chased the assignee (WhatsApp / email)
+  agreedInNoteId   String?  // the meeting note where it was agreed
+  agreedInNote     Note?    @relation("TaskAgreedIn", fields: [agreedInNoteId], references: [id], onDelete: SetNull)
+  // My own task created to chase a follow-up ("Follow up Ana: …").
+  followUpOfId     String?
+  followUpOf       Task?    @relation("TaskFollowUpTasks", fields: [followUpOfId], references: [id], onDelete: SetNull)
+  followUpTasks    Task[]   @relation("TaskFollowUpTasks")
+  // TSK-12 star, "important": the day it was given. Lasts until the task is done or it is removed (TDY-02).
+  starredOn        DateTime?
+  // RTN-02: occurrences of its routine this task absorbed (never two open at once)
+  skippedCount     Int       @default(0)
+  // TRK-01: a step of a track (ordered; the track keeps it on schedule)
+  trackId          String?
+  track            Track?    @relation(fields: [trackId], references: [id], onDelete: SetNull)
+  trackOrder       Int?
+  estimateMinutes  Int?
+  archivedAt  DateTime?
+  createdVia  CreatedVia @default(APP) // how the record was created; MCP records show a small badge
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  projects      TaskProject[]
+  people        TaskPerson[]
+  postponements TaskPostponement[]
+  timeEntries   TimeEntry[]
+  comments      TaskComment[]
+
+  @@index([workspaceId])
+  @@index([workspaceId, archivedAt])
+  @@index([workspaceId, source])
+  @@index([workspaceId, dueDate])
+  @@index([workspaceId, scheduledDate])
+  @@index([workspaceId, status])
+  @@index([routineId])
+  @@index([workspaceId, assigneePersonId])
+  @@index([followUpOfId])
+  @@index([noteId])
+  @@index([agreedInNoteId])
+  @@index([trackId, trackOrder])
+}
+
+enum TaskStatus {
+  DONE
+  NOT_DONE
+}
+
+enum TaskPriority {
+  HIGH
+  MEDIUM
+  LOW
+  NONE
+}
+
+// ============================================
+// NOTE
+// ============================================
+
+model Note {
+  id            String        @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  title         String
+  body          Json?
+  bodyMd        String?       // Markdown body — new canonical format; body (Json) kept for legacy
+  source        String        @default("human") // "human" | "agent" | agent session name
+  date          DateTime?
+  time          String?
+  locationType  LocationType?
+  locationValue String?
+  isDraft       Boolean       @default(true)
+  driveFileId   String?       // Google Drive file ID — used to prevent duplicate Meet imports
+  calendarEventId String?     // Google Calendar event ID — one note per meeting, prevents duplicates
+  needsReview   Boolean       @default(false) // Created by an import; waits in "To Review" until the user saves it
+  locationLink  String?       // NOT-15: the meeting link (Meet/Zoom/Teams URL), kept apart from the platform name
+  locationLat   Float?        // NOT-16: coordinates of an in-person place, for "nearest first"
+  locationLng   Float?
+  eventEndAt    DateTime?     // NOT-03: end of the calendar event the note belongs to
+  embedding     Unsupported("vector(1536)")? // OpenAI text-embedding-3-small; written via $executeRaw (HNSW index created in migration)
+  embeddedAt    DateTime?     // When `embedding` was last written
+  embedFailedAt DateTime?     // Last failed embedding attempt; the job backs off (embedAttempts) before retrying
+  embedAttempts Int           @default(0)
+  recapText     String?       // NOT-30: one-paragraph recap shown on the next agenda
+  recapAt       DateTime?     // The note's updatedAt the recap was made from
+  archivedAt    DateTime?
+  createdVia  CreatedVia @default(APP) // how the record was created; MCP records show a small badge
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  annotations NoteAnnotation[]
+  tasks       Task[]        @relation("TaskOriginNote")
+  agreedTasks Task[]        @relation("TaskAgreedIn")
+  projects    NoteProject[]
+  people      NotePerson[]
+  extracts    NoteExtract[]
+  topics      NoteTopic[]
+  meetingRecords MeetingRecord[]
+  attachments    NoteAttachment[]
+
+  @@index([workspaceId])
+  @@index([workspaceId, archivedAt])
+  @@index([workspaceId, needsReview])
+  @@index([workspaceId, isDraft])
+  @@index([workspaceId, source])
+  @@index([workspaceId, calendarEventId])
+  // HNSW (vector_cosine_ops) index, created in 20261005000000_complete_schema.
+  // Prisma cannot express the hnsw method / opclass on an Unsupported column;
+  // declared here (as introspection shows it) so migrate diff/dev don't drop it.
+  @@index([embedding], map: "Note_embedding_hnsw_idx")
+}
+
+enum LocationType {
+  LOCATION
+  VOICE_CALL
+  VIDEO_CALL
+}
+
+/// TSK-20: dated comments on a task, which replaced its single description
+/// (20261209000001). Newest first in the dialog; edits keep the date.
+model TaskComment {
+  id        String    @id @default(cuid())
+  taskId    String
+  task      Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  text      String
+  /// "me" | "claude" (written through the MCP)
+  author    String    @default("me")
+  createdAt DateTime  @default(now())
+  editedAt  DateTime?
+  /// Deleted comments are archived, never removed.
+  archivedAt DateTime?
+
+  @@index([taskId, createdAt])
+}
+
+model NoteAnnotation {
+  id        String   @id @default(cuid())
+  noteId    String
+  note      Note     @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  authorName String
+  text      String
+  createdAt DateTime @default(now())
+  /// Soft delete (20261009000002): removed comments are archived, never deleted.
+  archivedAt DateTime?
+
+  @@index([noteId])
+}
+
+// ============================================
+// ROUTINE
+// ============================================
+
+model Routine {
+  id              String        @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  title           String
+  description     String?
+  priority        TaskPriority  @default(NONE)
+  status          RoutineStatus @default(ACTIVE)
+  startDate       DateTime
+  endDate         DateTime?
+  repeatType      RepeatType
+  repeatInterval  Int           @default(1)
+  repeatDays      Int[]
+  repeatMonthBy   String?       // "DAY_OF_MONTH" | "DAY_OF_WEEK"
+  // RTN-02: "SCHEDULE" = on fixed dates; "COMPLETION" = the next one counts from the day the last was done
+  repeatFrom      String        @default("SCHEDULE")
+  /// TDY-02: its tasks are born starred (they can't wait on Today).
+  important       Boolean       @default(false)
+  /// TSK-22 for routines: the hidden order its next tasks are born with.
+  rank            Float         @default(50)
+  archivedAt      DateTime?
+  createdVia  CreatedVia @default(APP) // how the record was created; MCP records show a small badge
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  tasks    Task[]
+  projects RoutineProject[]
+
+  @@index([workspaceId])
+  @@index([workspaceId, status])
+}
+
+model RoutineProject {
+  routineId String
+  routine   Routine @relation(fields: [routineId], references: [id], onDelete: Cascade)
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([routineId, projectId])
+  @@index([projectId])
+}
+
+
+enum RoutineStatus {
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum RepeatType {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+  // legacy (kept for data safety)
+  WEEKDAY
+  CUSTOM
+}
+
+// ============================================
+// JOURNAL (auto-generated entries)
+// ============================================
+
+model JournalEntry {
+  id          String      @id @default(cuid())
+  workspaceId String
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  date        DateTime
+  eventType   EventType
+  entityType  EntityType
+  entityId    String
+  metadata    Json?
+  createdAt   DateTime    @default(now())
+
+  @@index([workspaceId, date])
+  @@index([workspaceId])
+}
+
+enum EventType {
+  CREATED
+  EDITED
+  COMPLETED
+  ARCHIVED
+  PAUSED
+  ACTIVATED
+}
+
+enum EntityType {
+  TASK
+  NOTE
+  PROJECT
+  ROUTINE
+  PERSON
+  MILESTONE
+}
+
+// ============================================
+// AUDIT LOG (AI / MCP activity tracking)
+// ============================================
+
+model AuditLog {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  tool          String    // MCP tool name: "search", "create_note", "get_project_context", etc.
+  action        String    // "read" | "write" | "archive"
+  params        Json?     // Arguments passed to the tool
+  resultSummary String?   // Human-readable summary: "3 notes found", "created note 'X'"
+  entityType    String?   // "task" | "note" | "project" | "person" | "routine" | null
+  entityId      String?   // ID of the created/updated entity, if applicable
+  undoneAt      DateTime? // SET-01: the user undid it (creation archived / archive restored)
+  createdAt     DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, action])
+}
+
+// ============================================
+// NOTE EXTRACTION (AI-powered)
+// ============================================
+
+enum ExtractType {
+  DECISION
+  ACTION
+  INSIGHT
+  ISSUE
+  IDEA
+  TOPIC
+  REFERENCE
+  SENTIMENT
+}
+
+model Topic {
+  id          String   @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  slug        String
+  createdAt   DateTime @default(now())
+
+  notes    NoteTopic[]
+  extracts NoteExtract[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId])
+}
+
+model NoteExtract {
+  id          String      @id @default(cuid())
+  noteId      String
+  note        Note        @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  workspaceId String
+  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  type        ExtractType
+  content     String
+  topicId     String?
+  topic       Topic?      @relation(fields: [topicId], references: [id])
+  personId    String?
+  person      Person?     @relation(fields: [personId], references: [id])
+  projectId   String?
+  project     Project?    @relation(fields: [projectId], references: [id])
+  metadata    Json?
+  createdAt   DateTime    @default(now())
+
+  @@index([noteId])
+  @@index([workspaceId])
+}
+
+model NoteTopic {
+  noteId  String
+  note    Note  @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  topicId String
+  topic   Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([noteId, topicId])
+}
+
+// ============================================
+// TASK POSTPONEMENTS (silent tracking)
+// ============================================
+
+model TaskPostponement {
+  id          String    @id @default(cuid())
+  taskId      String
+  task        Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  fromDate    DateTime? // previous scheduledDate (null = was unscheduled)
+  toDate      DateTime  // new scheduledDate
+  kind        PostponementKind @default(POSTPONED) // TSK-10: worked on it vs only moved it; SNOOZED = a follow-up got more time
+  note        String?   // optional "what I did" (WORKED) or why (SNOOZED / nudge)
+  postponedAt DateTime  @default(now())
+
+  @@index([taskId])
+  @@index([workspaceId])
+}
+
+enum PostponementKind {
+  WORKED
+  POSTPONED
+  SNOOZED
+  REPLANNED // TRK-01: a track moved the step (not my postponement)
+}
+
+// ============================================
+// TRACKS (TRK-01)
+// ============================================
+
+// An ordered list of steps (tasks), one per allowed weekday, that keeps
+// itself on schedule: each morning, if the first open step is late, it and
+// the following ones slide forward. Set up through the MCP.
+model Track {
+  id              String      @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name            String
+  shortName       String? // the card label ("PostHog · 3/6")
+  goal            String?
+  projectId       String? // default project of new steps
+  project         Project?    @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  startDate       DateTime
+  weekdays        Int[] // allowed days, 0 = Sun … 6 = Sat
+  status          TrackStatus @default(ACTIVE)
+  pausedAt        DateTime?
+  lastReplannedOn DateTime? // the workspace day of the last daily pass
+  archivedAt      DateTime?
+  createdVia      CreatedVia  @default(APP)
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @updatedAt
+
+  tasks Task[]
+
+  @@index([workspaceId, status])
+}
+
+enum TrackStatus {
+  ACTIVE
+  PAUSED
+  DONE
+}
+
+// ============================================
+// JOIN TABLES
+// ============================================
+
+model TaskProject {
+  taskId    String
+  task      Task    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, projectId])
+  @@index([projectId])
+}
+
+// Links a task to the people it concerns — not who does it. Used to surface
+// relevant tasks when meeting or preparing an agenda with someone.
+model TaskPerson {
+  taskId   String
+  task     Task   @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  personId String
+  person   Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([taskId, personId])
+  @@index([personId])
+}
+
+model NoteProject {
+  noteId    String
+  note      Note    @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([noteId, projectId])
+  @@index([projectId])
+}
+
+model NotePerson {
+  noteId   String
+  note     Note   @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  personId String
+  person   Person @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([noteId, personId])
+  @@index([personId])
+}
+
+model ProjectPerson {
+  projectId String
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  personId  String
+  person    Person  @relation(fields: [personId], references: [id], onDelete: Cascade)
+  role      ProjectRole? // UNI-03; null = not set
+
+  @@id([projectId, personId])
+  @@index([personId])
+}
+
+// ============================================
+// TIME TRACKING
+// ============================================
+
+model TimeEntry {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  taskId      String
+  task        Task      @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  startedAt   DateTime  @default(now())
+  stoppedAt   DateTime?
+  duration    Int?      // minutes, computed on stop
+  isManual    Boolean   @default(false)
+  note        String?
+  blockId     String?   // FOC-01: worked on during this focus block
+  block       FocusBlock? @relation(fields: [blockId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId])
+  @@index([taskId])
+  @@index([workspaceId, startedAt])
+}
+
+// ============================================
+// AI API USAGE TRACKING
+// ============================================
+
+model ApiUsageLog {
+  id            String   @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  provider      String   // "anthropic" | "openai"
+  model         String   // "claude-sonnet-4-20250514" | "whisper-1"
+  feature       String   // "assistant" | "extraction" | "voice_transcription" | "voice_processing"
+  inputTokens   Int
+  outputTokens  Int
+  cacheReadTokens  Int   @default(0)
+  cacheWriteTokens Int   @default(0)
+  totalCost     Float    @default(0) // estimated cost in USD
+  durationMs    Int?     // response time
+  metadata      Json?    // extra info (noteId, tool names, etc)
+  createdAt     DateTime @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, feature])
+}
+
+// ============================================
+// MILESTONES (TML-01) — "Marcos da vida"
+// ============================================
+// A milestone is one dated fact of the user's life, in an area (category).
+// Facts that last (a medicine, a condition, a home, a job) are a *line*: a
+// START, any CHANGEs (a new dose) and an END. A SINGLE milestone stands alone.
+// HEALTH milestones are always treated as RESTRICTED (UNI-06): never sent to
+// a cloud model, and the MCP returns them only when explicitly asked.
+// Replaces TimelineEntry (migrated by 20261013000001; kept as a backup).
+
+enum MilestoneCategory {
+  HEALTH
+  HOME
+  FAMILY
+  WORK
+  RELATIONSHIPS
+  OTHER
+}
+
+enum MilestoneKind {
+  START
+  CHANGE
+  END
+  SINGLE
+}
+
+// How much of `date` is known: DAY, MONTH ("Mar 2024", stored as the 1st) or YEAR (stored as 1 Jan).
+enum DatePrecision {
+  DAY
+  MONTH
+  YEAR
+}
+
+enum MilestoneLineKind {
+  MEDICATION
+  CONDITION
+  OTHER
+}
+
+// Where a milestone's evidence lives (TML-03): a Kogno note id, a Drive link,
+// a Gmail message id, or any other link.
+enum MilestoneEvidenceType {
+  NOTE
+  DRIVE
+  EMAIL
+  URL
+}
+
+model MilestoneLine {
+  id          String            @id @default(cuid())
+  workspaceId String
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  category    MilestoneCategory
+  kind        MilestoneLineKind @default(OTHER)
+  title       String // "Metformin", "Apartment in Braga", "Job at Acme"
+  createdVia  CreatedVia        @default(APP)
+  archivedAt  DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  milestones Milestone[]
+
+  @@index([workspaceId, archivedAt])
+  @@index([workspaceId, category])
+}
+
+model Milestone {
+  id                    String                 @id @default(cuid())
+  workspaceId           String
+  workspace             Workspace              @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  lineId                String?
+  line                  MilestoneLine?         @relation(fields: [lineId], references: [id], onDelete: SetNull)
+  category              MilestoneCategory
+  kind                  MilestoneKind          @default(SINGLE)
+  date                  DateTime // midnight UTC of the day (first of the month / year for MONTH / YEAR precision)
+  datePrecision         DatePrecision          @default(DAY)
+  title                 String
+  details               String?
+  dose                  String? // medication lines: "10 mg"
+  evidenceType          MilestoneEvidenceType?
+  evidenceRef           String? // note id, Drive url, Gmail message id, url
+  evidenceLabel         String?
+  projectId             String? // legacy TimelineEntry project link
+  project               Project?               @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  legacyTimelineEntryId String? // the TimelineEntry this row was migrated from
+  createdVia            CreatedVia             @default(APP)
+  archivedAt            DateTime?
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  @@index([workspaceId, archivedAt])
+  @@index([workspaceId, category])
+  @@index([workspaceId, date])
+  @@index([lineId])
+  @@index([projectId])
+  @@index([workspaceId, evidenceRef])
+}
+
+// ============================================
+// TIMELINE ENTRIES (legacy, read-only backup since TML-01)
+// ============================================
+
+enum TimelineEntryType {
+  EVENT    // single date (birth, diagnosis, trip, etc.)
+  PERIOD   // date range with known end (job, school, etc.)
+  ONGOING  // started, no end date yet (current medication, residence, etc.)
+}
+
+model TimelineEntry {
+  id          String            @id @default(cuid())
+  workspaceId String
+  workspace   Workspace         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  title       String
+  type        TimelineEntryType
+  startDate   DateTime          // always stored as full date (day/month/year)
+  endDate     DateTime?         // null for EVENT and ONGOING
+  projectId   String?
+  project     Project?          @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  notes       String?
+  archivedAt  DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@index([workspaceId])
+  @@index([workspaceId, archivedAt])
+  @@index([workspaceId, type])
+  @@index([workspaceId, startDate])
+  @@index([projectId])
+}
+
+// ============================================
+// AI CHAT (in-app assistant)
+// ============================================
+
+model ChatMessage {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  role        String    // "user" | "assistant"
+  content     String
+  toolCalls   Json?     // tools used during this turn
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+}
+
+// ============================================
+// REMOTE MCP (claude.ai custom connector) — OAuth state
+// Written by the MCP server (mcp-server/src/oauth.ts) with raw SQL; the
+// Next.js app reads McpOAuthRequest/Client for the consent screen.
+// ============================================
+
+model McpOAuthClient {
+  clientId  String   @id
+  metadata  Json     // Full client registration as returned by dynamic registration
+  createdAt DateTime @default(now())
+}
+
+model McpOAuthRequest {
+  id            String    @id
+  clientId      String
+  redirectUri   String
+  codeChallenge String    // PKCE S256 challenge
+  state         String?
+  scopes        String    @default("")
+  resource      String?
+  workspaceId   String?   // Set when the user approves on the consent screen
+  codeHash      String?   @unique // sha256 of the authorization code, never the code itself
+  codeExpiresAt DateTime?
+  usedAt        DateTime? // Set when the code is exchanged, or when the user refuses
+  expiresAt     DateTime  // Deadline to finish the consent screen
+  createdAt     DateTime  @default(now())
+}
+
+model McpOAuthToken {
+  id          String    @id
+  tokenHash   String    @unique // sha256 of the token, never the token itself
+  kind        String    // "access" | "refresh"
+  clientId    String
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  scopes      String    @default("")
+  resource    String?
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId])
+}
+
+// ============================================
+// MEETING RECORDS — Google Meet "Anotações do Gemini", imported from Drive
+// ============================================
+
+model MeetingRecord {
+  id              String    @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  noteId          String
+  note            Note      @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  driveFileId     String
+  docTitle        String
+  docUrl          String
+  docModifiedAt   DateTime  // Re-imported when the Drive document changes after this
+  calendarEventId String?
+  meetingAt       DateTime?
+  summary         String?
+  nextSteps       Json?     // [{ owner, title, text }]
+  details         String?
+  transcript      String?   // Markdown: "### **hh:mm:ss**" markers and "**Speaker:** text" turns
+  durationLabel   String?   // e.g. "00:52:16", when the transcript states it
+  participants    Json?     // [{ name?, email? }] as found in the document
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([workspaceId, driveFileId])
+  @@index([workspaceId])
+  @@index([noteId])
+}
+
+// How a record was created. MCP records show a small "MCP" badge in the UI.
+enum CreatedVia {
+  APP
+  MCP
+  IMPORT
+  SYSTEM
+}
+
+// ============================================
+// CALENDAR SUGGESTIONS AND NOTIFICATIONS (NOT-10, NOT-11, NOT-12, NOT-14)
+// ============================================
+
+// NOT-14: one rule per recurring series (Google's series id), valid for the
+// "Now on your calendar" bar and for push notifications alike.
+enum SeriesRuleLevel {
+  ALL       // bar and notifications
+  BAR_ONLY  // bar, no notifications
+  NEVER     // nothing
+}
+
+model CalendarSeriesRule {
+  id             String           @id @default(cuid())
+  workspaceId    String
+  workspace      Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  seriesId       String
+  title          String
+  recurrence     String?          // human label, e.g. "weekdays"
+  level          SeriesRuleLevel? // null = no rule of its own (default behaviour), only counting ignores
+  ignoreCount    Int              @default(0) // consecutive ignored suggestions (reset when a note is written)
+  lastIgnoredAt  DateTime?
+  silenceAskedAt DateTime?        // "Stop notifying?" answered with "Keep notifying"
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@unique([workspaceId, seriesId])
+  @@index([workspaceId])
+}
+
+// NOT-10 "Not now": hides one occurrence only.
+model CalendarDismissal {
+  id          String    @id @default(cuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  eventId     String
+  undoneAt    DateTime? // "Undo": the suggestion is back (soft, like every other row)
+  createdAt   DateTime  @default(now())
+
+  @@unique([workspaceId, eventId])
+}
+
+model NotificationSettings {
+  workspaceId         String    @id
+  workspace           Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  barEnabled          Boolean   @default(true)
+  barIncludeNoGuests  Boolean   @default(true) // decided 2026-10-05
+  desktopPush         Boolean   @default(true)  // nothing is sent until a device subscribes
+  mobilePush          Boolean   @default(true)
+  mobileStartPush     Boolean   @default(true)  // phone also at the start of in-person / phone meetings
+  pushOnlyWithGuests  Boolean   @default(true)
+  pushOnlyKnownPeople Boolean   @default(false)
+  minDurationMin      Int       @default(0)
+  quietStart          String?   // "HH:MM" in timeZone
+  quietEnd            String?
+  muteWeekends        Boolean   @default(false)
+  timeZone            String    @default("Europe/Lisbon")
+  updatedAt           DateTime  @updatedAt
+}
+
+enum PushDeviceType {
+  DESKTOP
+  MOBILE
+}
+
+model PushSubscription {
+  id            String         @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  endpoint      String         @unique
+  p256dh        String
+  auth          String
+  deviceType    PushDeviceType
+  userAgent     String?
+  lastSuccessAt DateTime?
+  archivedAt    DateTime?      // the push service said the subscription is gone (404/410), or the user turned it off
+  createdAt     DateTime       @default(now())
+  deliveries    PushDelivery[]
+
+  @@index([workspaceId])
+}
+
+// One row per notification sent (or requested: kind "remind_requested"), so
+// each one goes out once per device.
+model PushDelivery {
+  id             String           @id @default(cuid())
+  workspaceId    String
+  workspace      Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  subscriptionId String
+  subscription   PushSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  eventId        String
+  seriesId       String?
+  kind           String           // "start" | "end" | "end_reminder" | "remind_requested"
+  eventEnd       DateTime?
+  sentAt         DateTime         @default(now())
+  clickedAt      DateTime?
+  outcome        String?          // "noted" | "clicked" | "ignored", set 2 h after the event
+  createdAt      DateTime         @default(now())
+
+  @@unique([subscriptionId, eventId, kind])
+  @@index([workspaceId, outcome])
+  @@index([workspaceId, eventId])
+}
+
+// NOT-02: last run of an integration job (the Meet import).
+model IntegrationStatus {
+  id            String    @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  integration   String    // "meet"
+  lastRunAt     DateTime
+  lastSuccessAt DateTime?
+  lastError     String?
+  lastErrorCode String?   // "no_token" | "scope_missing" | "auth" | "other"
+  lastResult    Json?
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([workspaceId, integration])
+}
+
+// NOT-18: a Google Drive file attached to a note. Only the reference is
+// kept; the content is read on demand (MCP read_note_attachment), never indexed.
+model NoteAttachment {
+  id           String    @id @default(cuid())
+  workspaceId  String
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  noteId       String
+  note         Note      @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  driveFileId  String
+  name         String
+  mimeType     String
+  webViewLink  String
+  iconLink     String?
+  modifiedTime DateTime?
+  sizeBytes    Int?
+  source       String    @default("manual") // "manual" | "link" | "calendar"
+  archivedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([noteId, driveFileId])
+  @@index([workspaceId])
+}
+
+/// L10: people who asked to join the cloud beta from the public landing page.
+/// L12 lets them in (status → invited). Not tied to a workspace: they have none yet.
+model WaitlistEntry {
+  id        String    @id @default(cuid())
+  email     String    @unique // lower-cased
+  useCase   String?   // optional "what would you use it for", max 500 chars
+  source    String?   // where the form was ("landing", "pricing", utm_source)
+  status    String    @default("pending") // pending | invited
+  invitedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([status, createdAt])
+}
+
+// L14: rate-limit buckets shared by every app instance (src/server/rate-limit.ts).
+// Written with one atomic upsert in raw SQL; rows idle for a day are dropped.
+model RateLimitBucket {
+  key       String   @id
+  tokens    Float
+  allowed   Boolean  @default(true)
+  updatedAt DateTime @default(now())
+
+  @@index([updatedAt])
+}
+
+// ============================================
+// FOCUS BLOCKS (FOC-01)
+// ============================================
+
+// Time given to a project on a day, not a list of tasks to clear: the goal is
+// the minutes. A REVIEW block guides a status review of the project instead.
+// While ACTIVE, `runningSince` is set; `workedSeconds` holds what was banked
+// at each pause.
+model FocusBlock {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  projectId      String
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  day            DateTime  // midnight UTC of the workspace day
+  startTime      String?   // "HH:MM", the planned start; null = any time that day
+  plannedMinutes Int
+  kind           String    @default("FOCUS") // "FOCUS" | "REVIEW"
+  status         String    @default("PLANNED") // "PLANNED" | "ACTIVE" | "DONE"
+  runningSince   DateTime?
+  aliveAt        DateTime? // FOC-05: last moment the user was known to be working in the run (start, resume, "still working")
+  workedSeconds  Int       @default(0)
+  currentTaskId  String?
+  sessionNotes   String?
+  noteId         String?   // the note written when it ended
+  endedAt        DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  timeEntries TimeEntry[]
+
+  @@index([workspaceId, day])
+  @@index([projectId, day])
+}
+

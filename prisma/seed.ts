@@ -54,7 +54,7 @@ export function demoData(today: Date = new Date()) {
   ] as const
 
   const tasks = [
-    { title: "Review homepage wireframes", project: "launch", due: -2, status: "NOT_DONE", priority: "HIGH", person: "bruno" },
+    { title: "Review homepage wireframes", project: "launch", due: -2, status: "NOT_DONE", priority: "HIGH", person: "bruno", note: "Acme relaunch sync" },
     { title: "Send copy draft to Ana", project: "launch-copy", due: 0, status: "NOT_DONE", priority: "MEDIUM", person: "ana" },
     { title: "Send Chen the access list", project: "ops", due: 0, status: "NOT_DONE", priority: "NONE", person: "chen" },
     { title: "Draft the launch email", project: "launch-copy", due: 1, status: "NOT_DONE", priority: "NONE" },
@@ -67,6 +67,9 @@ export function demoData(today: Date = new Date()) {
     { title: "Ask Daniel for the invoicing details", project: "ops", due: 7, status: "NOT_DONE", priority: "MEDIUM", person: "daniel" },
     { title: "Choose kitchen tiles", project: "home", due: 14, status: "NOT_DONE", priority: "NONE" },
     { title: "Get a second quote from Maria", project: "home", due: -1, status: "NOT_DONE", priority: "MEDIUM", person: "maria" },
+    // Agreed in the meeting going on today.
+    { title: "Send Ana two headline options", project: "launch", due: 2, status: "NOT_DONE", priority: "NONE", person: "ana", note: "Acme homepage review" },
+    { title: "Ask legal about the customer logos", project: "launch", due: 3, status: "NOT_DONE", priority: "NONE", note: "Acme homepage review" },
   ] as const
 
   const notes = [
@@ -108,14 +111,33 @@ export function demoData(today: Date = new Date()) {
     },
   ]
 
-  const meetingNote = {
-    title: "Acme relaunch sync",
-    dayOffset: -3,
-    time: "10:00",
-    projects: ["launch"],
-    people: ["ana", "bruno"],
-    bodyMd: "# Acme relaunch sync\n\n**Attendees:** Ana Costa, Bruno Reis\n\n## Decisions\n\n- Launch date stays at the end of next month\n- Bruno owns the wireframes, Ana the copy sign-off\n\n## Next steps\n\n- Bruno: wireframes by Friday\n- Ana: confirm the case studies",
-  }
+  // Two past meetings and the one going on today, its agenda half filled in.
+  const meetings = [
+    {
+      title: "Acme relaunch kick-off",
+      dayOffset: -10,
+      time: "10:00",
+      projects: ["launch"],
+      people: ["ana", "bruno"],
+      bodyMd: "**Scope**\n\n- New homepage, pricing page and case studies\n- The blog waits for phase 2\n\n**Who does what**\n\n- Ana approves the copy, Bruno the design",
+    },
+    {
+      title: "Acme relaunch sync",
+      dayOffset: -3,
+      time: "10:00",
+      projects: ["launch"],
+      people: ["ana", "bruno"],
+      bodyMd: "**Decisions**\n\n- Launch date stays at the end of next month\n- Bruno owns the wireframes, Ana the copy sign-off\n\n**Next steps**\n\n- Bruno: wireframes by Friday\n- Ana: confirm the case studies",
+    },
+    {
+      title: "Acme homepage review",
+      dayOffset: 0,
+      time: "10:00",
+      projects: ["launch"],
+      people: ["ana", "bruno"],
+      bodyMd: "1. Wireframes: what is still open?\n   - Ana likes version B, with the form higher up\n2. Headline\n   - Too long on mobile. Two shorter options by Friday\n3. Customer logos\n   - Legal has to approve them first\n4. Usability tests: who do we invite?\n5. Launch date",
+    },
+  ]
 
   const agenda = {
     title: "Globex weekly check-in",
@@ -124,6 +146,14 @@ export function demoData(today: Date = new Date()) {
     projects: ["ops"],
     people: ["chen"],
     bodyMd: "1. Onboarding checklist status\n2. Access to their tools\n3. Invoicing details\n4. Date for the first deliverable review",
+  }
+
+  // An agenda started before anyone booked the meeting.
+  const undatedAgenda = {
+    title: "Kitchen quote with Maria",
+    projects: ["home"],
+    people: ["maria"],
+    bodyMd: "1. What the labour price includes\n2. Can she start in spring?\n3. Who orders the worktop",
   }
 
   const routines = [
@@ -161,7 +191,7 @@ export function demoData(today: Date = new Date()) {
     { category: "FAMILY", kind: "SINGLE", date: ago(today, 1, 5), precision: "DAY", title: "Family trip to the coast", line: null },
   ] as const
 
-  return { projects, people, tasks, notes, meetingNote, agenda, routines, milestones, focus, track, comments }
+  return { projects, people, tasks, notes, meetings, agenda, undatedAgenda, routines, milestones, focus, track, comments }
 }
 
 function threeLetterBase(name: string): string {
@@ -285,11 +315,12 @@ async function main() {
       log("TASK", row.id)
     }
 
-    // Notes, the meeting note (saved) and the agenda (a draft with a date).
+    // Notes, meetings (saved, with the tasks agreed in them) and agendas (drafts, dated or not).
     const noteInputs = [
       ...data.notes.map((n) => ({ ...n, isDraft: false, date: null as Date | null, time: null as string | null })),
-      { ...data.meetingNote, isDraft: false, date: day(today, data.meetingNote.dayOffset), time: data.meetingNote.time },
+      ...data.meetings.map((m) => ({ ...m, isDraft: false, date: day(today, m.dayOffset) as Date | null, time: m.time as string | null })),
       { ...data.agenda, isDraft: true, date: day(today, data.agenda.dayOffset), time: data.agenda.time },
+      { ...data.undatedAgenda, isDraft: true, date: null, time: null },
     ]
     for (const n of noteInputs) {
       const meeting = n.date !== null
@@ -299,6 +330,7 @@ async function main() {
           date: n.date, time: n.time, ...(meeting && { locationType: "VIDEO_CALL" as const }),
           projects: { create: n.projects.map((k) => ({ projectId: projectId.get(k)! })) },
           people: { create: n.people.map((k) => ({ personId: personId.get(k)! })) },
+          tasks: { connect: data.tasks.filter((t) => "note" in t && t.note === n.title).map((t) => ({ id: taskId.get(t.title)! })) },
         },
       })
       log("NOTE", row.id)

@@ -23,11 +23,18 @@ describe("demoData", () => {
       expect(projects.has(t.project)).toBe(true)
       if ("person" in t && t.person) expect(people.has(t.person)).toBe(true)
     }
-    for (const n of [...d.notes, d.meetingNote, d.agenda]) {
+    for (const n of [...d.notes, ...d.meetings, d.agenda, d.undatedAgenda]) {
       expect(n.projects.every((k) => projects.has(k))).toBe(true)
       expect(n.people.every((k) => people.has(k))).toBe(true)
     }
     for (const p of d.projects) if (p.parent) expect(projects.has(p.parent)).toBe(true)
+  })
+
+  it("ties tasks to the meeting they were agreed in", () => {
+    const meetings = new Set(d.meetings.map((m) => m.title))
+    const linked = d.tasks.flatMap((t) => ("note" in t ? [t.note as string] : []))
+    expect(linked.length).toBeGreaterThan(0)
+    expect(linked.every((n) => meetings.has(n))).toBe(true)
   })
 
   it("has a mix of past, today and future task dates", () => {

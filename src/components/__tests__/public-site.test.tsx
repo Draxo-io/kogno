@@ -81,7 +81,7 @@ describe("/ (HOME-01 with the landing)", () => {
   it("shows the landing to a visitor when the public site is on", async () => {
     vi.stubEnv("FEATURE_PUBLIC_SITE", "true")
     render(await Home())
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/second brain/i)
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toMatch(/start in a conversation/i)
     expect(screen.getByRole("link", { name: "View on GitHub" }).getAttribute("href")).toBe("https://github.com/Draxo-io/kogno")
   })
   it("offers no plans, waitlist or legal pages until FEATURE_CLOUD_PLANS is on", async () => {

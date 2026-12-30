@@ -9,9 +9,9 @@ import { Landing } from "@/components/public/landing"
 // Read FEATURE_PUBLIC_SITE per request, not at build time.
 export const dynamic = "force-dynamic"
 
-const TITLE = "Kogno, the open source second brain with a native MCP server"
+const TITLE = "Kogno, the open source second brain for meetings and the tasks they create"
 const DESCRIPTION =
-  "Tasks, notes, meetings, people and projects in one self-hosted app that Claude can read and write through MCP. MIT licensed."
+  "Prepare the agenda, take the minutes and write down the tasks on one screen. Each task links back to its meeting. Self-hosted, with a native MCP server for Claude."
 
 export function generateMetadata(): Metadata {
   if (!publicSiteEnabled()) return {}
@@ -21,8 +21,8 @@ export function generateMetadata(): Metadata {
     title: TITLE,
     description: DESCRIPTION,
     alternates: { canonical: "/" },
-    openGraph: { title: TITLE, description: DESCRIPTION, url, siteName: "Kogno", type: "website", images: ["/screenshots/today.png"] },
-    twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/screenshots/today.png"] },
+    openGraph: { title: TITLE, description: DESCRIPTION, url, siteName: "Kogno", type: "website", images: ["/screenshots/meeting.png"] },
+    twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: ["/screenshots/meeting.png"] },
   }
 }
 

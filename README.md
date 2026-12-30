@@ -1,8 +1,17 @@
 # Kogno
 
-Kogno is a personal second brain: tasks, notes, projects, people, routines and a journal in one self-hostable app. It ships with a native [MCP](https://modelcontextprotocol.io/) server, so Claude and other MCP clients can read and write your data directly. Site: [kogno.app](https://kogno.app).
+Kogno is a self-hosted second brain built around meetings and calls, because that is where most tasks start. You prepare the agenda, take the minutes and write down the tasks in one place, and each task remembers the meeting it came from. It ships with a native [MCP](https://modelcontextprotocol.io/) server, so Claude and other MCP clients can read and write your data directly. Site: [kogno.app](https://kogno.app).
 
-![The Today page: late tasks, tasks for the day and focus time per project](public/screenshots/today.png)
+![A meeting in progress: the agenda with notes under each point, and beside it the tasks agreed, earlier minutes and open tasks](public/screenshots/meeting.png)
+
+## The idea: tasks start in conversations
+
+Usually the agenda lives in one app, the minutes in another and the tasks in a third. Someone has to copy the tasks across, and a few weeks later nobody remembers why a task exists. Kogno keeps the three together:
+
+1. **Before.** Start the agenda as soon as you think of something to raise, even if the meeting has no date yet.
+2. **During.** The agenda guides you point by point, so you stay on topic and forget nothing. On the same screen you can open the earlier minutes and see the tasks still open with that project and those people.
+3. **As things are agreed.** Add the task right there. It goes straight into your task list, linked to the meeting, its project and its people.
+4. **After.** Open the task and go back to the meeting where it was agreed.
 
 ## What you can say to Claude
 
@@ -15,15 +24,18 @@ Kogno is a personal second brain: tasks, notes, projects, people, routines and a
 
 You see and edit the same data in the app.
 
+![The Today page: late tasks, tasks for the day and focus time per project](public/screenshots/today.png)
+
 ![A project page with its tasks, notes and people](public/screenshots/project.png)
 
 ## Features
 
+- **Meetings**: agendas with or without a date, minutes, and the tasks agreed, with the related notes and open tasks beside them.
 - **Today**: what is late, what is due and the projects you set time aside for.
 - **Tasks and follow-ups**: due dates, dated comments, and what other people owe you kept apart from your own work.
 - **Goals and focus**: how many hours a project should get, and a plan for the week with a timer.
 - **Tracks**: ordered steps, where only the next one shows up in your tasks.
-- **Notes**: rich-text editor, meeting agendas and transcripts, linked to projects and people.
+- **Notes**: rich-text editor and meeting transcripts, linked to projects and people.
 - **Projects**: hierarchical, each with its own notes, tasks and people.
 - **People**: contacts with context (notes and tasks that mention them), duplicate detection, automatic avatars.
 - **Routines**: recurring tasks generated ahead of time.

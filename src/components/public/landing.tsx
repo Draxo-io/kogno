@@ -11,10 +11,18 @@ const EXAMPLES: { say: string; does: string }[] = [
   { say: "Plan my focus hours for next week.", does: "Splits each project's weekly goal into a block of time per day." },
 ]
 
+/** A meeting from start to end: the idea the app is built on. */
+const MEETING: { when: string; title: string; text: string }[] = [
+  { when: "Before", title: "Start the agenda early", text: "Write down what you want to raise as it comes to mind, even if the meeting has no date yet." },
+  { when: "During", title: "Follow it, point by point", text: "The agenda keeps you on topic and nothing gets forgotten. Earlier minutes and the tasks still open with that project and those people sit next to it." },
+  { when: "During", title: "Write the task where it was agreed", text: "New tasks are added on the same screen. They are already in your task list, so there is nothing to copy over from the minutes." },
+  { when: "After", title: "Go back to where it came from", text: "Each of those tasks links to its meeting, so weeks later you can still see why it exists." },
+]
+
 const PARTS: { title: string; text: string }[] = [
   { title: "Today", text: "What is late, what is due and the projects you set time aside for." },
   { title: "Tasks and follow-ups", text: "Your own work, kept apart from what other people promised you." },
-  { title: "Notes and agendas", text: "Markdown notes, searchable by meaning, with an agenda before each meeting." },
+  { title: "Notes", text: "Markdown notes and minutes, linked to projects and people, searchable by meaning." },
   { title: "People", text: "Who someone is, what you talked about and what is open between you." },
   { title: "Goals, focus and tracks", text: "Hours per project, a plan for the week and step-by-step tracks." },
   { title: "Routines, journal and milestones", text: "Things that repeat, what happened and the dates worth keeping." },
@@ -30,11 +38,12 @@ export function Landing({ plans = false, waitlist }: { plans?: boolean; waitlist
     <SiteChrome>
       <section className="mx-auto max-w-5xl px-4 pt-14 sm:px-6 sm:pt-20">
         <h1 className="max-w-3xl text-[32px] font-semibold leading-[1.12] tracking-tight sm:text-[44px]">
-          A second brain that Claude can read and write
+          Most tasks start in a conversation
         </h1>
         <p className="mt-4 max-w-2xl text-[16px] leading-relaxed text-muted-foreground">
-          Kogno keeps your tasks, notes, meetings, people and projects in one app you host yourself. Its MCP
-          server gives Claude the same data you see on screen. Open source, MIT licensed.
+          Kogno is a second brain built around meetings and calls. You prepare the agenda, take the minutes and
+          write down the tasks in one place, and each task remembers the meeting it came from. Claude can read
+          and write all of it. Open source, on your own server.
         </p>
         <div className="mt-7 flex flex-wrap gap-3">
           <a href={REPO_URL} className="rounded-md bg-primary px-4 py-2.5 text-[14px] font-medium text-primary-foreground hover:opacity-90">
@@ -45,12 +54,25 @@ export function Landing({ plans = false, waitlist }: { plans?: boolean; waitlist
           </a>
         </div>
         <img
-          src="/screenshots/today.png"
-          alt="The Today page with late tasks, tasks for the day and focus time per project"
+          src="/screenshots/meeting.png"
+          alt="A meeting in progress: the agenda with notes under each point, and beside it the tasks agreed, earlier minutes and open tasks"
           width={1440}
           height={900}
           className="mt-12 h-auto w-full rounded-md border border-border"
         />
+      </section>
+
+      <section className="mx-auto max-w-5xl px-4 pt-16 sm:px-6">
+        <h2 className="text-[22px] font-semibold tracking-tight">One screen for the whole meeting</h2>
+        <ol className="mt-5 border-t border-border">
+          {MEETING.map((m) => (
+            <li key={m.title} className="grid gap-1 border-b border-border py-4 text-[14px] leading-relaxed sm:grid-cols-[5rem_1fr_1.6fr] sm:gap-8">
+              <span className="text-muted-foreground">{m.when}</span>
+              <h3 className="font-semibold">{m.title}</h3>
+              <p className="text-muted-foreground">{m.text}</p>
+            </li>
+          ))}
+        </ol>
       </section>
 
       <section className="mx-auto max-w-5xl px-4 pt-16 sm:px-6">
@@ -80,8 +102,8 @@ export function Landing({ plans = false, waitlist }: { plans?: boolean; waitlist
             ))}
           </dl>
           <img
-            src="/screenshots/project.png"
-            alt="A project page with its tasks, notes and people"
+            src="/screenshots/today.png"
+            alt="The Today page with late tasks, tasks for the day and focus time per project"
             width={1440}
             height={900}
             loading="lazy"
